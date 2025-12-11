@@ -1,0 +1,179 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id            String       @id @default(uuid())
+  username      String       @unique
+  email         String       @unique
+  password      String
+  fullName      String
+  role          Role         @default(CONTESTANT)
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+  
+  submissions   Submission[]
+  contestUsers  ContestUser[]
+}
+
+enum Role {
+  ADMIN
+  CONTESTANT
+  JUDGE
+}
+
+model Contest {
+  id            String       @id @default(uuid())
+  title         String
+  description   String?
+  startTime     DateTime
+  endTime       DateTime
+  duration      Int          // minutes
+  isPublic      Boolean      @default(false)
+  scoringType   ScoringType  @default(IOI)
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+  
+  problems      ContestProblem[]
+  contestUsers  ContestUser[]
+  submissions   Submission[]
+}
+
+enum ScoringType {
+  IOI           // Subtask-based
+  ICPC          // First accepted
+  HYBRID
+}
+
+model ContestUser {
+  id          String   @id @default(uuid())
+  contestId   String
+  userId      String
+  score       Float    @default(0)
+  penalty     Int      @default(0)
+  rank        Int?
+  
+  contest     Contest  @relation(fields: [contestId], references: [id], onDelete: Cascade)
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  @@unique([contestId, userId])
+}
+
+model Problem {
+  id              String    @id @default(uuid())
+  title           String
+  description     String
+  inputFormat     String
+  outputFormat    String
+  constraints     String
+  timeLimit       Int       // milliseconds
+  memoryLimit     Int       // MB
+  difficulty      String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  
+  contestProblems ContestProblem[]
+  testCases       TestCase[]
+  submissions     Submission[]
+}
+
+model ContestProblem {
+  id          String   @id @default(uuid())
+  contestId   String
+  problemId   String
+  order       Int
+  points      Int      @default(100)
+  
+  contest     Contest  @relation(fields: [contestId], references: [id], onDelete: Cascade)
+  problem     Problem  @relation(fields: [problemId], references: [id], onDelete: Cascade)
+  subtasks    Subtask[]
+  
+  @@unique([contestId, problemId])
+}
+
+model Subtask {
+  id                String          @id @default(uuid())
+  contestProblemId  String
+  subtaskNumber     Int
+  points            Int
+  
+  contestProblem    ContestProblem  @relation(fields: [contestProblemId], references: [id], onDelete: Cascade)
+  testCases         TestCase[]
+}
+
+model TestCase {
+  id          String   @id @default(uuid())
+  problemId   String
+  subtaskId   String?
+  input       String   // File path
+  output      String   // Expected output file path
+  points      Int      @default(0)
+  isSample    Boolean  @default(false)
+  orderNum    Int
+  
+  problem     Problem  @relation(fields: [problemId], references: [id], onDelete: Cascade)
+  subtask     Subtask? @relation(fields: [subtaskId], references: [id], onDelete: SetNull)
+  results     TestCaseResult[]
+}
+
+model Submission {
+  id          String           @id @default(uuid())
+  userId      String
+  contestId   String
+  problemId   String
+  code        String
+  language    Language
+  status      SubmissionStatus @default(PENDING)
+  score       Float            @default(0)
+  totalPoints Int              @default(0)
+  timeUsed    Int?             // ms
+  memoryUsed  Int?             // KB
+  compileError String?
+  submittedAt DateTime         @default(now())
+  
+  user        User             @relation(fields: [userId], references: [id])
+  contest     Contest          @relation(fields: [contestId], references: [id])
+  problem     Problem          @relation(fields: [problemId], references: [id])
+  results     TestCaseResult[]
+  
+  @@index([contestId, problemId, userId])
+}
+
+enum Language {
+  CPP
+  JAVA
+  C
+  PYTHON
+}
+
+enum SubmissionStatus {
+  PENDING
+  JUDGING
+  ACCEPTED
+  WRONG_ANSWER
+  TIME_LIMIT
+  MEMORY_LIMIT
+  RUNTIME_ERROR
+  COMPILE_ERROR
+  SYSTEM_ERROR
+}
+
+model TestCaseResult {
+  id           String           @id @default(uuid())
+  submissionId String
+  testCaseId   String
+  status       SubmissionStatus
+  timeUsed     Int?             // ms
+  memoryUsed   Int?             // KB
+  points       Float            @default(0)
+  
+  submission   Submission       @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  testCase     TestCase         @relation(fields: [testCaseId], references: [id])
+  
+  @@unique([submissionId, testCaseId])
+}
